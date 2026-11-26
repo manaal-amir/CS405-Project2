@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Formula 405: Istanbul GP 2027</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+    canvas { display: block; }
+    #overlay {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center;
+      font-family: 'Courier New', monospace; color: #fff; pointer-events: none;
+      text-shadow: 0 0 8px #e10600; white-space: pre-line;
+    }
+    #overlay h1 { margin: 0 0 12px; letter-spacing: 4px; color: #e10600; }
+    #debug { position: fixed; left: 8px; bottom: 8px; font: 12px monospace; color: #8f8; }
+  </style>
+</head>
+<body>
+  <div id="overlay"></div>
+  <div id="debug"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
