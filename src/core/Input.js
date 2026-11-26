@@ -11,7 +11,7 @@ export class Input {
       if (e.repeat) return;    // ignore OS key-repeat so "pressed" is a true edge
       this.down.add(e.code);
       this.pressed.add(e.code);
-      if (e.code === 'Space') e.preventDefault(); // stop page scrolling
+      if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault(); // stop page scrolling
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.down.clear()); // avoid stuck keys
