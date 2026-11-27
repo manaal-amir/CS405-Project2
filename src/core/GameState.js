@@ -30,8 +30,10 @@ export class GameState {
     if (this.is(State.PLAYING)) this.set(State.PAUSED);
     else if (this.is(State.PAUSED)) this.set(State.PLAYING);
   }
+  // PLAYING -> GOD on the first G press. GOD -> PLAYING is called by the runner only AFTER the
+  // camera has flown back along its Bezier curve (so a second G press does not resume at once).
   toggleGod() {
-    if (this.is(State.PLAYING) || this.is(State.PAUSED)) this.set(State.GOD);
+    if (this.is(State.PLAYING)) this.set(State.GOD);
     else if (this.is(State.GOD)) this.set(State.PLAYING);
   }
   // Win / game over are triggered by game logic (Phase B).
