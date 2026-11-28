@@ -25,16 +25,13 @@ export const COCKPIT_LOCAL = new THREE.Vector3(0, 0.8, 0.3);
  * which keeps camera maths simple (cameras do not roll with the bank).
  */
 export class Ship {
-  constructor(scene) {
+  /** `mats` = createShipMaterials(tex) from render/materials.js (T1 livery, T4 carbon normal map, T6 emissive engine). */
+  constructor(scene, mats) {
     this.group = new THREE.Group();
     this.body = new THREE.Group();
     this.group.add(this.body);
 
-    const red = new THREE.MeshStandardMaterial({ color: 0xe10600, roughness: 0.35, metalness: 0.3 });
-    const carbon = new THREE.MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.5, metalness: 0.4 });
-    const metal = new THREE.MeshStandardMaterial({ color: 0x59606a, roughness: 0.4, metalness: 0.8 });
-    const glass = new THREE.MeshStandardMaterial({ color: 0x0b2233, roughness: 0.1, metalness: 0.8 });
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0xff8a1f }); // unlit: always glows (T6/bloom later)
+    const red = mats.hull, carbon = mats.carbon, metal = mats.engine, glass = mats.glass, flameMat = mats.flame;
 
     // Geometries are pre-rotated/translated so each mesh stays UNROTATED and its child offsets are in ship axes.
     const hullGeo = new THREE.CapsuleGeometry(0.4, 1.8, 4, 12); hullGeo.rotateX(Math.PI / 2); // length 2.6 along Z
@@ -156,6 +153,9 @@ export class Ship {
 
   /** Ship was hit by an asteroid: lose a life, start the 2 s invulnerability window. */
   hit() { this.lives -= 1; this.invulnLeft = SHIP.invulnTime; }
+
+  /** World position of the engine nozzle (rear face of the engine), where exhaust particles are born. */
+  nozzleWorld(out) { return out.set(this.group.position.x, this.group.position.y, this.group.position.z + 1.95); }
 
   /** World position just in front of the nose tip, where laser bolts spawn. */
   noseWorld(out) { return out.set(this.group.position.x, this.group.position.y, this.group.position.z - 2.6); }

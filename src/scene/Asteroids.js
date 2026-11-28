@@ -40,14 +40,14 @@ function makeRockGeometry() {
 }
 
 export class Asteroids {
-  constructor(scene) {
+  /** `material` = createAsteroidMaterial(tex): rock colour map (T1) + crater normal map (T4). Its base colour is white,
+   *  so the per-instance colour (instanceColor) multiplies the texture: each asteroid gets its own tint
+   *  from ONE draw call (instancing, technique 1). The geometry's built-in spherical UVs map the textures. */
+  constructor(scene, material) {
     const { geo, baseRadius } = makeRockGeometry();
     this.baseRadius = baseRadius;
-    // White base colour: the per-instance colour (instanceColor) multiplies it, so each
-    // asteroid gets its own tint from ONE draw call. (T1 UV textures: Phase D.)
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.05 });
     const n = FIELD.count;
-    this.mesh = new THREE.InstancedMesh(geo, mat, n);
+    this.mesh = new THREE.InstancedMesh(geo, material, n);
     this.mesh.frustumCulled = false; // instances move; the mesh's initial bounding sphere would go stale
     scene.add(this.mesh);
 
@@ -60,6 +60,7 @@ export class Asteroids {
     this.scale = Array.from({ length: n }, () => new THREE.Vector3());
     this.radius = new Float32Array(n);      // bounding-sphere radius (world units)
     this.alive = new Uint8Array(n);
+    this.colors = Array.from({ length: n }, () => new THREE.Color());   // per-instance tint (debris copies it)
 
     this._m = new THREE.Matrix4();
     this._dq = new THREE.Quaternion();
@@ -94,6 +95,7 @@ export class Asteroids {
       if (rng() < 0.25) this._color.setHSL(0, 0, 0.08 + 0.08 * rng());
       else this._color.setHSL(0.05 + 0.05 * rng(), 0.1 + 0.3 * rng(), 0.25 + 0.3 * rng());
       this.mesh.setColorAt(i, this._color);
+      this.colors[i].copy(this._color);
 
       this.alive[i] = 1;
       this._writeMatrix(i);

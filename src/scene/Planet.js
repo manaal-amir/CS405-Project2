@@ -5,13 +5,9 @@ import * as THREE from 'three/webgpu';
 export const PLANET = Object.freeze({ radius: 300, z: -3000, winFactor: 1.5, spinRate: 0.02 });
 
 export class Planet {
-  constructor(scene) {
-    // PLACEHOLDER material. Phase D: equirectangular texture + TSL spherical mapping (T2),
-    // day/night terminator (S3).
-    this.mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(PLANET.radius, 64, 32),
-      new THREE.MeshStandardMaterial({ color: 0x335577, roughness: 0.9 })
-    );
+  /** `material` comes from render/materials.js (createPlanetMaterial): TSL spherical mapping + day/night (T2, S3). */
+  constructor(scene, material) {
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(PLANET.radius, 96, 48), material);
     this.mesh.position.set(0, 0, PLANET.z);
     scene.add(this.mesh);
   }

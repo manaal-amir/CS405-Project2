@@ -9,13 +9,16 @@ export const LASER = Object.freeze({
 });
 
 export class Laser {
-  constructor(scene) {
-    const geo = new THREE.BoxGeometry(0.15, 0.15, 3);
-    // MeshBasicMaterial = unlit, so bolts always look bright (Phase D bloom will make them glow).
-    const mat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+  /** `material` = createLaserMaterial(tex): alpha-textured, additive, HDR (T6 + bloom). */
+  constructor(scene, material) {
+    // Each bolt = two crossed quads (one in the XZ plane, one in the YZ plane) so it reads from any angle.
+    // Quad UVs: u across the bolt, v along it, matching the streak texture.
+    const geoA = new THREE.PlaneGeometry(1.1, 5); geoA.rotateX(-Math.PI / 2);
+    const geoB = new THREE.PlaneGeometry(1.1, 5); geoB.rotateX(-Math.PI / 2); geoB.rotateZ(Math.PI / 2);
     this.bolts = [];
     for (let i = 0; i < LASER.poolSize; i++) {
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Group();
+      mesh.add(new THREE.Mesh(geoA, material), new THREE.Mesh(geoB, material));
       mesh.visible = false;
       scene.add(mesh);
       this.bolts.push({ mesh, alive: false, age: 0, prev: new THREE.Vector3() });
