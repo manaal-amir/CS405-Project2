@@ -20,6 +20,29 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (e0, e1, x) => { const t = clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
 
+// Cosmetic switches for the F1 / Istanbul theme. Set one to false/0 to get the previous look back.
+export const THEME = Object.freeze({
+  clouds: 0.5,      // baked cloud cover on the planet (0 = none); kept clear of the circuit
+  moon: true,       // crescent moon + star in the sky
+  emblem: true,     // crescent + star emblem and extra text on the ship livery
+});
+
+/** Crescent-and-star motif (a nod to Turkey / Istanbul). Crescent opens to the right, star sits in its mouth. */
+function drawCrescentStar(ctx, cx, cy, R, rgb) {
+  const S = Math.ceil(R * 2.4), t = makeCanvas(S, S), tc = t.getContext('2d'), m = S / 2;
+  tc.fillStyle = rgb; tc.beginPath(); tc.arc(m, m, R, 0, Math.PI * 2); tc.fill();
+  tc.globalCompositeOperation = 'destination-out';                       // cut a second disc out of the first
+  tc.beginPath(); tc.arc(m + R * 0.38, m, R * 0.82, 0, Math.PI * 2); tc.fill();
+  ctx.drawImage(t, cx - m, cy - m);
+  const sx = cx + R * 0.62, sy = cy, sr = R * 0.3;
+  ctx.fillStyle = rgb; ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? sr * 0.4 : sr;
+    ctx.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
+  }
+  ctx.closePath(); ctx.fill();
+}
+
 /** Integer lattice hash -> [0,1). */
 function hash3(ix, iy, iz, seed) {
   let h = Math.imul(ix | 0, 374761393) ^ Math.imul(iy | 0, 668265263) ^ Math.imul(iz | 0, 1013904223) ^ Math.imul(seed | 0, 1274126177);
@@ -134,6 +157,7 @@ export const STRAIT = [[-1000, 230], [-700, 210], [-420, 190], [-150, 180], [150
 export const GOLDEN_HORN = [[150, 185], [330, 110], [520, 60], [640, 20]];
 
 const SEA = 0.5;
+const CIRC_DIR = dirFromUV(CIRCUIT.u, CIRCUIT.v, [0, 0, 0]);   // direction of the circuit centre (for the cloud-free disc)
 export const planetHeight = (x, y, z) => fbm3(x * 1.8 + 3.1, y * 1.8 + 7.7, z * 1.8 - 2.2, 6, 11);
 
 function planetPixel(x, y, z, out) {
@@ -141,18 +165,24 @@ function planetPixel(x, y, z, out) {
   let r, g, b;
   if (h < SEA) {                                           // ocean: shallow turquoise -> deep blue
     const d = Math.min(1, (SEA - h) / 0.12);
-    r = lerp(30, 6, d); g = lerp(120, 28, d); b = lerp(150, 75, d);
+    r = lerp(28, 6, d); g = lerp(135, 30, d); b = lerp(160, 78, d);
   } else {                                                 // land: green <-> tan by moisture, grey rock with height
     const e = Math.min(1, (h - SEA) / 0.2);
     const m = noise3(x * 5, y * 5, z * 5, 5);
     const dry = smooth(0.35, 0.65, m);
     let lr = lerp(45, 150, dry), lg = lerp(105, 125, dry), lb = lerp(50, 75, dry);
     const rock = Math.pow(e, 1.5);
-    lr = lerp(lr, 120, rock); lg = lerp(lg, 115, rock); lb = lerp(lb, 105, rock);
+    lr = lerp(lr, 124, rock); lg = lerp(lg, 114, rock); lb = lerp(lb, 114, rock);
     r = lr; g = lg; b = lb;
   }
   const ice = smooth(0.8, 0.92, lat + (h - 0.5) * 0.2);    // polar caps
   out[0] = lerp(r, 232, ice); out[1] = lerp(g, 241, ice); out[2] = lerp(b, 250, ice);
+  if (THEME.clouds > 0) {                                  // baked clouds, cleared in a disc around the circuit so it stays readable
+    const dc = x * CIRC_DIR[0] + y * CIRC_DIR[1] + z * CIRC_DIR[2];
+    const clear = smooth(0.90, 0.97, dc);
+    const cl = smooth(0.58, 0.78, fbm3(x * 3.2 + 4, y * 3.2, z * 3.2 - 9, 5, 40)) * THEME.clouds * (1 - clear);
+    out[0] = lerp(out[0], 245, cl); out[1] = lerp(out[1], 246, cl); out[2] = lerp(out[2], 250, cl);
+  }
   return out;
 }
 
@@ -256,7 +286,8 @@ export function genPlanetAlbedo(W = 4096, H = 2048) {
   for (const path of [strait, horn]) {
     for (let i = 0; i < path.length; i += 2) for (let side = -1; side <= 1; side += 2) {
       const off = (26 + rng() * 130) * side, s = (5 + rng() * 11) * S;
-      ctx.fillStyle = rng() < 0.5 ? 'rgba(150,140,130,0.85)' : 'rgba(118,108,98,0.85)';
+      const q = rng();
+      ctx.fillStyle = q < 0.4 ? 'rgba(150,140,130,0.85)' : q < 0.7 ? 'rgba(118,108,98,0.85)' : 'rgba(176,104,78,0.85)';   // stone, dark stone, terracotta roofs
       ctx.fillRect(cx + path[i][0] * S + (rng() - 0.5) * 20 * S, cy + path[i][1] * S + off * S, s, s * (0.6 + rng()));
     }
   }
@@ -349,6 +380,18 @@ export function genSky(W = 4096, H = 2048) {
     const s = b > 0.7 ? 2 : 1;
     ctx.fillRect(x, y, s * stretch, s);
   }
+  if (THEME.moon) {                                         // crescent moon + star, up and slightly off the flight direction
+    const cx = 0.76 * W, cy = (1 - 0.62) * H, R = 46;
+    const g = ctx.createRadialGradient(cx, cy, R * 0.6, cx, cy, R * 3);
+    g.addColorStop(0, 'rgba(210,225,255,0.18)'); g.addColorStop(1, 'rgba(210,225,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(cx - R * 3, cy - R * 3, R * 6, R * 6);
+    // The sky sphere is viewed from INSIDE (BackSide), which mirrors the texture left-to-right, so the crescent is drawn
+    // mirrored here (about the moon's centre) to appear opening RIGHT in the game. The helper itself is shared with the livery.
+    ctx.save();
+    ctx.translate(cx, cy); ctx.scale(-1, 1);
+    drawCrescentStar(ctx, 0, 0, R, 'rgb(238,234,214)');       // kept below 1.0 after sRGB decoding: no bloom
+    ctx.restore();
+  }
   return big;
 }
 
@@ -420,6 +463,7 @@ export function genShipLivery(W = 1024, H = 512) {
   ctx.fillStyle = '#e10600'; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = '#111'; ctx.fillRect(0.455 * W, 0, 0.015 * W, H); ctx.fillRect(0.53 * W, 0, 0.015 * W, H);   // pin-stripes
   ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0.47 * W, 0, 0.06 * W, H);                                          // white centre stripe
+  ctx.fillStyle = '#ffd400'; ctx.fillRect(0.446 * W, 0, 0.007 * W, H); ctx.fillRect(0.547 * W, 0, 0.007 * W, H);   // yellow accent lines
   const g = ctx.createLinearGradient(0.72 * W, 0, 0.84 * W, 0); g.addColorStop(0, '#15151a'); g.addColorStop(1, '#2a2a31');
   ctx.fillStyle = g; ctx.fillRect(0.72 * W, 0, 0.12 * W, H);                                                  // dark carbon panel
   ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 2;
@@ -430,6 +474,15 @@ export function genShipLivery(W = 1024, H = 512) {
     ctx.font = 'bold 150px Arial Black, Arial, sans-serif';
     ctx.strokeText('405', 0, 0); ctx.fillText('405', 0, 0);
     ctx.restore();
+  }
+  if (THEME.emblem) {
+    for (const ux of [0.12, 0.62]) drawCrescentStar(ctx, ux * W, H * 0.5, 52, '#ffffff');   // crescent + star emblem
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 34px Arial, sans-serif';
+    for (const ux of [0.375, 0.875]) {                                                        // small team text along the hull
+      ctx.save(); ctx.translate(ux * W, H * 0.5); ctx.rotate(-Math.PI / 2);
+      ctx.fillText('ISTANBUL GP 2027', 0, 0);
+      ctx.restore();
+    }
   }
   return c;
 }

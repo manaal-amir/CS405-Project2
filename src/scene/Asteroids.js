@@ -92,8 +92,21 @@ export class Asteroids {
       } else this.vel[i].set(0, 0, 0);
 
       // Per-instance colour: ~25% near-black "carbon" debris, the rest brownish-grey rock.
-      if (rng() < 0.25) this._color.setHSL(0, 0, 0.08 + 0.08 * rng());
-      else this._color.setHSL(0.05 + 0.05 * rng(), 0.1 + 0.3 * rng(), 0.25 + 0.3 * rng());
+      // The number of rng() calls per branch is the same as before (2 for carbon, 4 otherwise), so the random stream
+      // - and therefore every asteroid's position, size and drift - is unchanged. Only the colour mapping differs.
+      const pick = rng();
+      if (pick < 0.25) {                                         // carbon-fibre debris (same 25 % as before)
+        this._color.setHSL(0, 0, 0.08 + 0.08 * rng());
+      } else {
+        const a = rng(), b = rng(), c = rng();
+        if (pick < 0.33) {                                       // ~8 %: tyre debris in F1 compound colours
+          if (a < 0.34) this._color.setHSL(0.0, 0.5 + 0.2 * b, 0.28 + 0.12 * c);        // soft  = red
+          else if (a < 0.67) this._color.setHSL(0.13, 0.55 + 0.2 * b, 0.34 + 0.12 * c); // medium = yellow
+          else this._color.setHSL(0.6, 0.06, 0.5 + 0.2 * c);                            // hard  = white
+        } else {                                                 // floating rock (unchanged formula)
+          this._color.setHSL(0.05 + 0.05 * a, 0.1 + 0.3 * b, 0.25 + 0.3 * c);
+        }
+      }
       this.mesh.setColorAt(i, this._color);
       this.colors[i].copy(this._color);
 

@@ -8,6 +8,7 @@ import { Planet } from './scene/Planet.js';
 import { Asteroids } from './scene/Asteroids.js';
 import { Laser } from './scene/Laser.js';
 import { Sky } from './scene/Sky.js';
+import { WinCar } from './scene/WinCar.js';
 import { ParticleSystem } from './render/particles.js';
 import {
   SUN_DIR, createTextures, createPlanetMaterial, createAsteroidMaterial,
@@ -19,16 +20,15 @@ import { GodCam } from './cameras/GodCam.js';
 import { HUD } from './hud/HUD.js';
 
 /* ------------------------------------------------------------------------------
- * TODO / status
- *  [x] Phase A "marker boxes": removed in Phase B (asteroid InstancedMesh exists).
+ * STATUS
+ *  [x] Phase A-B: skeleton, game loop (G1-G8), asteroid InstancedMesh, laser, collisions, HUD.
  *  [x] Phase C: Bezier intro / chase / cockpit-view cameras, God mode (free cam + Bezier return), ship scene graph.
- *  [x] Phase D: T1 UV textures (ship, asteroids), T2 planet TSL spherical mapping + u-seam fix,
- *      T3 sky sphere, T4 normal maps (craters, carbon), T5 mipmaps + anisotropy, T6 emissive / roughness-metalness / alpha,
- *      S3 sun light + planet day/night boundary, particles (real system), bloom + red hit flash.
- *  [ ] Phase E (cosmetic only): F1 theme polish, win-screen "ship becomes F1 car", README technique table,
- *      report scaffolding, video checklist.
- *  [ ] Known placeholders: none in the rendering path. If post-processing or the TSL planet material fail to
- *      build, the game logs a warning and falls back (plain render / built-in sphere UVs) instead of crashing.
+ *  [x] Phase D: T1-T6 textures, TSL planet + u-seam fix, sky, S3 sun + day/night, particles, bloom + red hit flash.
+ *  [x] Phase E: theme polish (textures/tints only), win-screen ship -> F1 car (scene/WinCar.js, presentation only),
+ *      README, ASSETS.md, report scaffolding, video checklist.
+ *  Fallbacks (the game keeps running): post-processing fails -> plain render; TSL planet material fails -> built-in
+ *  sphere UVs; win sequence fails -> plain win screen.
+ *  Remaining for the student: GitHub URL in README, screenshots in report/, record the 20 s video, convert report to PDF.
  * ------------------------------------------------------------------------------ */
 
 // Single source of truth for the start screen. Keep in sync with what is implemented.
@@ -60,6 +60,7 @@ export class IstanbulGPRunner {
     this.score = 0;
     this.camMode = 'intro';       // 'intro' | 'view'  (God mode is the GOD game state)
     this.post = null;
+    this.winCar = null;
     this._tmp = new THREE.Vector3();
   }
 
@@ -92,11 +93,14 @@ export class IstanbulGPRunner {
 
     const asteroidMat = createAsteroidMaterial(tex);
     this.sky = new Sky(this.scene, createSkyMaterial(tex));
-    this.ship = new Ship(this.scene, createShipMaterials(tex));
+    const shipMats = createShipMaterials(tex);
+    this.ship = new Ship(this.scene, shipMats);
     this.planet = new Planet(this.scene, createPlanetMaterial(tex));
     this.asteroids = new Asteroids(this.scene, asteroidMat);
     this.laser = new Laser(this.scene, createLaserMaterial(tex));
     this.particles = new ParticleSystem(this.scene, tex, asteroidMat);
+    try { this.winCar = new WinCar(this.scene, shipMats, tex, this.camera); }   // presentation only; the game works without it
+    catch (e) { console.warn('[win] car sequence unavailable:', e); this.winCar = null; }
     this.intro = new IntroCam();
     this.view = new ViewSwitch();
     this.godCam = new GodCam();
@@ -115,13 +119,13 @@ export class IstanbulGPRunner {
     addEventListener('resize', () => this.onResize());
     this.resetRun();
     this.onStateChange(State.START, null);
-    console.log('IstanbulGPRunner initialised');
 
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
   /** Restart without reloading the page (G8): rebuild every piece of game state. */
   resetRun() {
+    this.winCar?.reset();          // restore the real ship if the win animation had hidden it
     this.score = 0;
     this.clock.reset();
     this.ship.reset();
@@ -150,6 +154,22 @@ export class IstanbulGPRunner {
     }[next];
     this.hint.textContent = next === State.GOD
       ? 'GOD MODE · drag = look · WASD move · Q/E down/up · SHIFT fast · G = fly back and resume' : '';
+    // On WIN the text moves to the top so the ship -> F1 car animation stays visible in the middle
+    this.overlay.style.justifyContent = next === State.WIN ? 'flex-start' : 'center';
+    this.overlay.style.paddingTop = next === State.WIN ? '7vh' : '0';
+    if (next === State.WIN) this.startWinSequence();
+  }
+
+  /** Presentation only. Any failure leaves the plain win screen (the overlay text is already set). */
+  startWinSequence() {
+    if (!this.winCar) return;
+    try { this.winCar.start(this.ship, this.planet, this.particles); }
+    catch (e) { console.warn('[win] sequence disabled:', e); this.winCar.abort(); this.winCar = null; }
+  }
+  updateWinSequence() {
+    if (!this.winCar || !this.state.is(State.WIN)) return;
+    try { this.winCar.update(this.clock.realDt); }
+    catch (e) { console.warn('[win] sequence aborted:', e); this.winCar.abort(); this.winCar = null; }
   }
 
   frame() {
@@ -177,6 +197,7 @@ export class IstanbulGPRunner {
     }
 
     if (wasPlaying && this.state.is(State.PLAYING)) this.updateGame(dt, inp);
+    this.updateWinSequence();      // presentation only: animates the WIN screen, does nothing in other states
 
     this.updateCamera(dt);
 
