@@ -82,6 +82,13 @@ export function createTextures(aniso = 4) {
 // ---------------------------------------------------------------------------------------------
 // Materials
 // ---------------------------------------------------------------------------------------------
+// Cosmetic tuning for the planet's atmosphere and terminator (presentation only).
+const PLANET_FX = Object.freeze({
+  nightEdge0: -0.22, nightEdge1: 0.12,   // N.L range over which the night lights fade in (wider = gentler dusk)
+  limb: 1.1, halo: 0.22,                 // brightness of the tight limb glow and of the faint wide halo
+  twilightGlow: 0.10,                    // warm band on the ground along the terminator
+});
+
 /** Planet (T2 + S3): lit PBR material whose colour and night lights come from the seam-safe spherical mapping. */
 export function createPlanetMaterial(tex) {
   try {
@@ -93,18 +100,22 @@ export function createPlanetMaterial(tex) {
 
     const sunDir = uniform(SUN_DIR.clone());
     const ndl = dot(normalWorld, sunDir);                    // > 0 day side, < 0 night side, 0 = terminator
-    const nightMask = float(1).sub(smoothstep(-0.18, 0.08, ndl));   // 1 deep in the night, 0 in daylight, soft across the boundary
-    const dayMask = smoothstep(-0.3, 0.4, ndl);
+    const nightMask = float(1).sub(smoothstep(PLANET_FX.nightEdge0, PLANET_FX.nightEdge1, ndl));   // 1 deep in the night, 0 in daylight, soft across the boundary
 
-    // thin blue atmosphere: strongest at grazing view angles, only on the lit side
+    // atmosphere (cosmetic): a tight bright limb + a faint wide halo, strongest at grazing view angles.
+    // Sky blue by day, shifting to warm orange near the terminator (a sunset ring); it fades out slightly past the terminator.
     const viewDir = normalize(cameraPosition.sub(positionWorld));
-    const rim = pow(float(1).sub(saturate(dot(normalWorld, viewDir))), 3.0);
-    const atmosphere = vec3(0.25, 0.55, 1.0).mul(rim).mul(dayMask).mul(0.9);
+    const fres = float(1).sub(saturate(dot(normalWorld, viewDir)));
+    const twilight = smoothstep(-0.25, 0.0, ndl).mul(float(1).sub(smoothstep(0.0, 0.35, ndl)));   // 1 on the terminator, 0 in full day / deep night
+    const rimColor = mix(vec3(0.25, 0.55, 1.0), vec3(1.0, 0.45, 0.18), twilight);
+    const rimAmount = pow(fres, 5.0).mul(PLANET_FX.limb).add(pow(fres, 2.2).mul(PLANET_FX.halo));
+    const atmosphere = rimColor.mul(rimAmount).mul(smoothstep(-0.35, 0.3, ndl));
+    const twilightGlow = vec3(1.0, 0.45, 0.18).mul(twilight).mul(PLANET_FX.twilightGlow);          // faint warm band on the ground
 
     const ocean = smoothstep(0.0, 0.06, albedo.b.sub(albedo.r.mul(1.3)));   // blue-dominant texels = water -> glossy
 
     mat.colorNode = albedo.rgb;
-    mat.emissiveNode = lights.rgb.mul(nightMask).mul(2.2).add(atmosphere);  // city/circuit lights only where it is dark (also drives bloom)
+    mat.emissiveNode = lights.rgb.mul(nightMask).mul(2.2).add(atmosphere).add(twilightGlow);  // city/circuit lights only where it is dark (also drives bloom)
     mat.roughnessNode = mix(float(0.92), float(0.3), ocean);
     mat.metalnessNode = float(0.0);
     return mat;

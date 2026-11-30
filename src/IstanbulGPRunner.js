@@ -9,6 +9,7 @@ import { Asteroids } from './scene/Asteroids.js';
 import { Laser } from './scene/Laser.js';
 import { Sky } from './scene/Sky.js';
 import { WinCar } from './scene/WinCar.js';
+import { BackgroundPlanets } from './scene/BackgroundPlanets.js';
 import { ParticleSystem } from './render/particles.js';
 import {
   SUN_DIR, createTextures, createPlanetMaterial, createAsteroidMaterial,
@@ -26,22 +27,52 @@ import { HUD } from './hud/HUD.js';
  *  [x] Phase D: T1-T6 textures, TSL planet + u-seam fix, sky, S3 sun + day/night, particles, bloom + red hit flash.
  *  [x] Phase E: theme polish (textures/tints only), win-screen ship -> F1 car (scene/WinCar.js, presentation only),
  *      README, ASSETS.md, report scaffolding, video checklist.
+ *  [x] Phase E.1 (presentation only): cleaner start/win/game-over overlays, planet atmosphere/terminator/cloud polish,
+ *      strait moved south, decorative background planets (scene/BackgroundPlanets.js; no collision, not in any loop).
  *  Fallbacks (the game keeps running): post-processing fails -> plain render; TSL planet material fails -> built-in
  *  sphere UVs; win sequence fails -> plain win screen.
  *  Remaining for the student: GitHub URL in README, screenshots in report/, record the 20 s video, convert report to PDF.
  * ------------------------------------------------------------------------------ */
 
-// Single source of truth for the start screen. Keep in sync with what is implemented.
+// Single source of truth for the start screen (G1: the controls must be shown). Keep in sync with what is implemented.
 const CONTROLS = [
-  '← ↑ ↓ →   steer',
-  'W / S     speed up / down',
-  'SPACE     fire laser',
-  'V         switch chase / cockpit view',
-  'ENTER     skip the intro fly-in',
-  'P         pause',
-  'G         god mode: drag = look, WASD move, Q/E down/up, SHIFT fast; G again = fly back and resume',
-  'R         restart',
+  ['← ↑ ↓ →', 'steer'],
+  ['W / S', 'speed up / down'],
+  ['SPACE', 'fire laser'],
+  ['V', 'switch chase / cockpit view'],
+  ['ENTER', 'skip the intro fly-in'],
+  ['P', 'pause'],
+  ['G', 'god mode: drag to look, WASD move, Q / E down / up, SHIFT fast; G again flies back and resumes'],
+  ['R', 'restart'],
 ];
+const SCENARIO = 'The 2027 Turkish Grand Prix is three months away. Your alien racer has one shot to reach Istanbul Park in time.';
+
+// Overlay styling (start / paused / win / game over). Injected here so index.html stays untouched; selectors start with #overlay
+// so they win over the base #overlay rules in index.html.
+const OVERLAY_CSS = `
+#overlay .ov-card{pointer-events:none;white-space:normal;text-shadow:none;text-align:left;box-sizing:border-box;
+  font-family:'Segoe UI',system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;color:#fff;
+  background:rgba(6,8,14,.74);border-left:4px solid #e10600;padding:28px 36px 26px;width:min(600px,90vw);
+  box-shadow:0 10px 44px rgba(0,0,0,.55)}
+#overlay .ov-card.center{text-align:center;border-left:none;border-top:4px solid #e10600;width:min(680px,90vw)}
+#overlay .ov-card.win{width:min(480px,86vw)}
+#overlay .ov-card:not(.center) .ov-stats{justify-content:flex-start}
+#overlay .ov-title{margin:0;font-size:clamp(34px,5vw,56px);font-weight:800;font-style:italic;letter-spacing:.05em;line-height:1.05;text-transform:uppercase}
+#overlay .ov-title.sm{font-size:clamp(24px,3.2vw,38px);line-height:1.2}
+#overlay .ov-title b{color:#e10600}
+#overlay .ov-accent{color:#e10600;font-style:normal;font-weight:600;text-transform:none;letter-spacing:.02em}
+#overlay .ov-sub{margin:8px 0 0;font-size:15px;font-weight:600;letter-spacing:.42em;color:#e10600}
+#overlay .ov-scenario{margin:18px 0 20px;font-size:15px;line-height:1.55;color:#cfd3dc}
+#overlay .ov-controls{display:grid;grid-template-columns:max-content 1fr;gap:7px 16px;align-items:center;margin:0 0 22px;font-size:14px;color:#e8eaf0}
+#overlay kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid rgba(255,255,255,.35);border-bottom-width:2px;
+  border-radius:4px;background:rgba(255,255,255,.08);font:600 12px/18px 'Segoe UI',system-ui,sans-serif;color:#fff;text-align:center;white-space:nowrap}
+#overlay .ov-prompt{font-size:14px;font-weight:600;letter-spacing:.2em;animation:ovPulse 1.6s ease-in-out infinite}
+@keyframes ovPulse{0%,100%{opacity:1}50%{opacity:.35}}
+#overlay .ov-stats{display:flex;gap:18px;justify-content:center;margin:22px 0 20px}
+#overlay .ov-stat{min-width:130px;padding:10px 20px 8px;background:rgba(255,255,255,.06);border-bottom:3px solid #e10600}
+#overlay .ov-stat .n{font-size:34px;font-weight:700;line-height:1.15}
+#overlay .ov-stat .l{font-size:11px;font-weight:600;letter-spacing:.3em;color:#e10600}
+`;
 
 export class IstanbulGPRunner {
   constructor(container) {
@@ -55,12 +86,16 @@ export class IstanbulGPRunner {
       "font:14px 'Courier New',monospace;color:#fff;text-shadow:0 0 6px #e10600;pointer-events:none";
     document.body.appendChild(this.hint);
 
+    if (!document.getElementById('ov-style')) {
+      const st = document.createElement('style'); st.id = 'ov-style'; st.textContent = OVERLAY_CSS; document.head.appendChild(st);
+    }
     this.clock = new Clock();
     this.state = new GameState((n, o) => this.onStateChange(n, o));
     this.score = 0;
     this.camMode = 'intro';       // 'intro' | 'view'  (God mode is the GOD game state)
     this.post = null;
     this.winCar = null;
+    this.backdrop = null;
     this._tmp = new THREE.Vector3();
   }
 
@@ -101,6 +136,8 @@ export class IstanbulGPRunner {
     this.particles = new ParticleSystem(this.scene, tex, asteroidMat);
     try { this.winCar = new WinCar(this.scene, shipMats, tex, this.camera); }   // presentation only; the game works without it
     catch (e) { console.warn('[win] car sequence unavailable:', e); this.winCar = null; }
+    try { this.backdrop = new BackgroundPlanets(this.scene, Math.min(aniso, 8)); }   // scenery only: not in any loop, not collidable
+    catch (e) { console.warn('[backdrop] background planets disabled:', e); this.backdrop = null; }
     this.intro = new IntroCam();
     this.view = new ViewSwitch();
     this.godCam = new GodCam();
@@ -140,23 +177,41 @@ export class IstanbulGPRunner {
     this.camMode = 'intro';
   }
 
+  /** HTML for the overlay of each state. Presentation only: it reads score/time, never writes game state. */
+  overlayHTML(next) {
+    const stats = `<div class="ov-stats"><div class="ov-stat"><div class="n">${this.score}</div><div class="l">SCORE</div></div>` +
+      `<div class="ov-stat"><div class="n">${this.clock.elapsed.toFixed(1)} s</div><div class="l">TIME</div></div></div>`;
+    switch (next) {
+      case State.START:
+        return '<div class="ov-card"><div class="ov-title">Formula <b>405</b></div><div class="ov-sub">ISTANBUL GP 2027</div>' +
+          `<p class="ov-scenario">${SCENARIO}</p>` +
+          `<div class="ov-controls">${CONTROLS.map(([k, a]) => `<kbd>${k}</kbd><span>${a}</span>`).join('')}</div>` +
+          '<div class="ov-prompt">PRESS <kbd>SPACE</kbd> TO START</div></div>';
+      case State.PAUSED:
+        return '<div class="ov-card center"><div class="ov-title">Paused</div><p class="ov-scenario">&nbsp;</p><div class="ov-prompt">PRESS <kbd>P</kbd> TO RESUME</div></div>';
+      case State.GAME_OVER:
+        return `<div class="ov-card center"><div class="ov-title">Game over</div>${stats}<div class="ov-prompt">PRESS <kbd>R</kbd> TO RESTART</div></div>`;
+      case State.WIN:
+        return '<div class="ov-card win"><div class="ov-title sm">You made it to Istanbul Park <span class="ov-accent">— quali starts soon.</span></div>' +
+          `${stats}<div class="ov-prompt">PRESS <kbd>R</kbd> TO RESTART</div></div>`;
+      default:
+        return '';
+    }
+  }
+
   // Pause = clock.paused (game dt = 0); the render loop keeps running.
   onStateChange(next) {
     this.clock.paused = next !== State.PLAYING;
-    const stats = `SCORE ${this.score}   TIME ${this.clock.elapsed.toFixed(1)} s`;
-    this.overlay.innerHTML = {
-      [State.START]: `<h1>FORMULA 405</h1>ISTANBUL GP 2027\n\n${CONTROLS.join('\n')}\n\nPress SPACE to start`,
-      [State.PAUSED]: '<h1>PAUSED</h1>Press P to resume',
-      [State.GOD]: '',
-      [State.PLAYING]: '',
-      [State.GAME_OVER]: `<h1>GAME OVER</h1>${stats}\n\nPress R to restart`,
-      [State.WIN]: `<h1>YOU MADE IT TO ISTANBUL PARK</h1>${stats}\n\nPress R to restart`,
-    }[next];
+    this.overlay.innerHTML = this.overlayHTML(next);
     this.hint.textContent = next === State.GOD
       ? 'GOD MODE · drag = look · WASD move · Q/E down/up · SHIFT fast · G = fly back and resume' : '';
-    // On WIN the text moves to the top so the ship -> F1 car animation stays visible in the middle
-    this.overlay.style.justifyContent = next === State.WIN ? 'flex-start' : 'center';
-    this.overlay.style.paddingTop = next === State.WIN ? '7vh' : '0';
+    // Layout: the START and WIN cards sit on the left (so the intro shot / the ship -> F1 car animation stay visible on the
+    // right); every other overlay is centred.
+    const left = next === State.START || next === State.WIN;
+    this.overlay.style.justifyContent = 'center';
+    this.overlay.style.alignItems = left ? 'flex-start' : 'center';
+    this.overlay.style.paddingTop = '0';
+    this.overlay.style.paddingLeft = left ? '6vw' : '0';
     if (next === State.WIN) this.startWinSequence();
   }
 

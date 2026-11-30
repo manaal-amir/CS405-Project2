@@ -17,7 +17,8 @@ colour-space and filtering set-up: `src/render/materials.js`.
 | Engine emissive 256×128 | T6: emissive map on the engine | rings + vent slots | sRGB |
 | Glow and spark sprites 128×128 | T6 (alpha): particles, win flash | radial gradients | sRGB (alpha) |
 | Laser bolt 64×256 | T6 (alpha): laser | per-pixel core + halo | sRGB (alpha) |
-| Geometry | ship, F1 car, asteroids, planet, sky sphere | Three.js primitives (capsule, cone, box, cylinder, icosphere, torus) + vertex displacement | — |
+| Background-planet maps 512×256 (×3) | decorative distant planets: amber gas giant, ice world, rust world | `genBackdropPlanet()`: banded or mottled noise on the sphere | sRGB |
+| Geometry | ship, F1 car, asteroids, planet, background planets, sky sphere | Three.js primitives (capsule, cone, box, cylinder, icosphere, torus) + vertex displacement | — |
 
 Notes
 - Text on the livery (race number, team name) is rasterised from the browser's installed system font at run time; no font file is distributed.

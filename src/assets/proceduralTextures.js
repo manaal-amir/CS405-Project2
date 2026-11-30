@@ -153,8 +153,13 @@ export const CIRCUIT_LOOP = [
   [-190, -95], [-245, -60], [-270, -10], [-265, 40],
 ];
 // The "Bosphorus": an open strait south of the circuit, plus a "Golden Horn" branch.
-export const STRAIT = [[-1000, 230], [-700, 210], [-420, 190], [-150, 180], [150, 185], [420, 240], [760, 170], [1100, 200]];
-export const GOLDEN_HORN = [[150, 185], [330, 110], [520, 60], [640, 20]];
+// Both are shifted STRAIT_SOUTH texture pixels south (canvas y grows downward) so the strait runs clearly below the circuit and
+// its pit building instead of just under the main straight. genPlanetAlbedo() draws the water and genPlanetLights() the city
+// lights from these SAME points, so the two always move together.
+const STRAIT_SOUTH = 110;
+const south = (pts) => pts.map(([x, y]) => [x, y + STRAIT_SOUTH]);
+export const STRAIT = south([[-1000, 230], [-700, 210], [-420, 190], [-150, 180], [150, 185], [420, 240], [760, 170], [1100, 200]]);
+export const GOLDEN_HORN = south([[150, 185], [330, 110], [520, 60], [640, 20]]);
 
 const SEA = 0.5;
 const CIRC_DIR = dirFromUV(CIRCUIT.u, CIRCUIT.v, [0, 0, 0]);   // direction of the circuit centre (for the cloud-free disc)
@@ -180,7 +185,14 @@ function planetPixel(x, y, z, out) {
   if (THEME.clouds > 0) {                                  // baked clouds, cleared in a disc around the circuit so it stays readable
     const dc = x * CIRC_DIR[0] + y * CIRC_DIR[1] + z * CIRC_DIR[2];
     const clear = smooth(0.90, 0.97, dc);
-    const cl = smooth(0.58, 0.78, fbm3(x * 3.2 + 4, y * 3.2, z * 3.2 - 9, 5, 40)) * THEME.clouds * (1 - clear);
+    const base = fbm3(x * 3.2 + 4, y * 3.2, z * 3.2 - 9, 5, 40);
+    const wisp = fbm3(x * 9 + 2, y * 9 - 3, z * 9, 4, 41);                  // fine detail that breaks up the big blobs
+    const dens = smooth(0.56, 0.80, base * 0.78 + wisp * 0.22);
+    const shadow = smooth(0.56, 0.80, fbm3((x + 0.05) * 3.2 + 4, (y - 0.02) * 3.2, z * 3.2 - 9, 5, 40));   // the same clouds, displaced: a soft shadow
+    const k = THEME.clouds * (1 - clear);
+    const sh = 0.16 * shadow * (1 - dens) * k;                              // darken the ground beside the clouds
+    out[0] *= 1 - sh; out[1] *= 1 - sh; out[2] *= 1 - sh;
+    const cl = dens * k;
     out[0] = lerp(out[0], 245, cl); out[1] = lerp(out[1], 246, cl); out[2] = lerp(out[2], 250, cl);
   }
   return out;
@@ -568,6 +580,49 @@ export function genLaserBolt(W = 64, H = 256) {
     const core = Math.exp(-Math.pow(w / 0.18, 2)), halo = Math.exp(-Math.pow(w / 0.7, 2)) * 0.5;
     const k = (y * W + x) * 4;
     px[k] = 255; px[k + 1] = lerp(80, 255, core); px[k + 2] = lerp(60, 255, core); px[k + 3] = 255 * Math.min(1, (core + halo) * e);
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Decorative background planets (scene/BackgroundPlanets.js). Small equirectangular colour maps, 512x256, sRGB.
+// ---------------------------------------------------------------------------------------------
+/** style 'bands': gas/ice giant (latitude bands wobbled by turbulence, optional storm spot).
+ *  style 'rock' : mottled rocky world with polar ice. pal = { a: light, b: highlight, c: dark } as [r,g,b]. */
+export function genBackdropPlanet(style = 'bands', seed = 1, pal = {}, storm = false) {
+  const W = 512, H = 256, c = makeCanvas(W, H), ctx = c.getContext('2d'), img = ctx.createImageData(W, H), px = img.data;
+  const A = pal.a ?? [205, 150, 90], B = pal.b ?? [240, 220, 180], C = pal.c ?? [140, 80, 55];
+  const d = [0, 0, 0], spot = dirFromUV(0.3, 0.38, [0, 0, 0]);
+  for (let j = 0; j < H; j++) {
+    const v = 1 - (j + 0.5) / H;
+    for (let i = 0; i < W; i++) {
+      dirFromUV((i + 0.5) / W, v, d);
+      const x = d[0], y = d[1], z = d[2];
+      let r, g, b;
+      if (style === 'bands') {
+        const warp = fbm3(x * 3 + seed, y * 6, z * 3, 4, seed) - 0.5;
+        const band = 0.5 + 0.5 * Math.sin((y + warp * 0.35) * 17 + seed);          // bands follow latitude, wobbled by the turbulence
+        const fine = fbm3(x * 14, y * 30, z * 14, 3, seed + 9);
+        const k = clamp01(smooth(0.2, 0.8, band) * 0.75 + (fine - 0.5) * 0.5 + 0.12);
+        r = lerp(A[0], B[0], k); g = lerp(A[1], B[1], k); b = lerp(A[2], B[2], k);
+        const dark = smooth(0.7, 0.95, 1 - band) * 0.45;                           // darker belts
+        r = lerp(r, C[0], dark); g = lerp(g, C[1], dark); b = lerp(b, C[2], dark);
+        if (storm) {                                                               // a red storm spot
+          const ang = Math.acos(Math.max(-1, Math.min(1, x * spot[0] + y * spot[1] + z * spot[2])));
+          const s = 1 - smooth(0.05, 0.14, ang);
+          r = lerp(r, 190, s); g = lerp(g, 70, s); b = lerp(b, 50, s);
+        }
+      } else {
+        const h = fbm3(x * 4 + seed, y * 4, z * 4, 5, seed), m = fbm3(x * 9, y * 9, z * 9, 3, seed + 3);
+        const k = smooth(0.35, 0.65, h);
+        r = lerp(C[0], A[0], k) + (m - 0.5) * 30; g = lerp(C[1], A[1], k) + (m - 0.5) * 24; b = lerp(C[2], A[2], k) + (m - 0.5) * 20;
+        const ice = smooth(0.82, 0.93, Math.abs(y));                               // polar caps
+        r = lerp(r, 235, ice); g = lerp(g, 242, ice); b = lerp(b, 250, ice);
+      }
+      const k4 = (j * W + i) * 4;
+      px[k4] = Math.max(0, Math.min(255, r)); px[k4 + 1] = Math.max(0, Math.min(255, g)); px[k4 + 2] = Math.max(0, Math.min(255, b)); px[k4 + 3] = 255;
+    }
   }
   ctx.putImageData(img, 0, 0);
   return c;
