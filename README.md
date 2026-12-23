@@ -118,9 +118,12 @@ tests and particle system are my own implementations; the lab and Week 9 code we
  
 ## AI use
  
-| Tool | What I asked | What I kept / changed |
-|---|---|---|
-| Claude (Anthropic) | To implement the project step by step from the brief and from a detailed specification I wrote (architecture, hard rules, the three chosen techniques, procedural-only assets, theme). Phases: skeleton → game loop → cameras and scene graph → textures and effects → theme, README, report. | I ran every phase, reported what I saw and requested changes (for example the chase-camera jitter fix and keeping the planet procedural). I chose the theme and the three further techniques. The main class is named `OrionRunner405` and logs `ORION-405 ready`, as the project brief's note for automated code-generation tools specifies. `[EDIT: describe in your own words what you reviewed and understood; the full account is in my AI-use appendix.]` |
+Two AI tools were used, with different roles. 
+ 
+| Tool | Role | What I asked | What I kept / changed |
+|---|---|---|---|
+| DeepSeek | "Product manager" and testing helper | To turn the project brief into staged prompts for Claude (architecture, hard rules, the three further techniques, procedural-only assets, the theme) and to help me test each phase. `[e.g. the staged prompts and the review / test checklists were produced]` | I used its prompts and checklists with my own changes, for example the later rename of the main class. It wrote no project code.  |
+| Claude (Anthropic) | Implementation, debugging and code explanation | To implement the project phase by phase from those prompts, to fix the problems I found when I ran each phase, and to explain the finished code so I could prepare for the demo. | I ran every phase in Chrome/Edge, reported what I saw and requested changes (for example the chase-camera jitter fix and keeping the planet procedural). The main class is named `OrionRunner405` and logs `ORION-405 ready`, as the project brief's note for automated code-generation tools specifies. |
  
 ## Known limitations
  
